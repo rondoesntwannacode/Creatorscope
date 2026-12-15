@@ -1,3 +1,5 @@
+import re
+
 import pandas as pd
 
 
@@ -17,6 +19,7 @@ def analyze_creator(df):
     # CLEAN DATA
     # ----------------------------------------------
 
+    df = df.copy()
     df["views"] = pd.to_numeric(
         df["views"],
         errors="coerce"
@@ -73,25 +76,15 @@ def analyze_creator(df):
     # MOMENTUM
     # ----------------------------------------------
 
-    recent_avg = int(
-        df.head(5)["views"].mean()
-    )
-
-    old_avg = int(
-        df.tail(5)["views"].mean()
-    )
-
-    if recent_avg > old_avg * 1.3:
-
-        momentum = "Strong Uptrend"
-
-    elif recent_avg < old_avg * 0.7:
-
-        momentum = "Declining"
-
-    else:
-
-        momentum = "Stable"
+    momentum = "Insufficient dates"
+    if "published_at" in df:
+        dates = pd.to_datetime(df["published_at"], errors="coerce", utc=True, format="mixed")
+        dated = df.assign(date=dates).dropna(subset=["date"]).sort_values("date")
+        if len(dated) >= 10 and dated.date.iloc[4] < dated.date.iloc[-5]:
+            old = dated.views.head(5).mean()
+            recent = dated.views.tail(5).mean()
+            if old > 0:
+                momentum = f"{(recent / old - 1):+.1%}"
 
     # ----------------------------------------------
     # CREATOR SCORE
@@ -152,6 +145,7 @@ def analyze_creator(df):
 
     ).lower()
 
+    titles = set(re.findall(r"\w+", titles))
     if any(word in titles for word in [
 
         "code",
@@ -250,31 +244,11 @@ def analyze_creator(df):
     # SUMMARY
     # ----------------------------------------------
 
-    summary = f"""
-
-    {top_video['channel_name']} is currently classified as a
-    {performance_tier.lower()} creator with
-    {momentum.lower()} momentum dynamics.
-
-    The channel demonstrates
-    {consistency.lower()} performance consistency
-    across uploaded content.
-
-    Average content performance is approximately
-    {average_views:,} views per upload,
-    with a total observed reach of
-    {total_views:,} views.
-
-    The creator primarily fits the
-    {creator_archetype.lower()} archetype.
-
-    Overall content quality appears
-    {content_strength.lower()}
-    based on relative video performance patterns.
-
-    Current creator intelligence score:
-    {creator_score}/100.
-    """
+    summary = (
+        f"Across {total_videos} videos, the median was {median_views:,} views "
+        f"and the average was {average_views:,}. "
+        f"{high_performing} videos exceeded the average."
+    )
 
     # ----------------------------------------------
     # FINAL OBJECT
@@ -379,13 +353,13 @@ def generate_creator_dna(analysis):
         "Audience Reach":
         audience_reach,
 
-        "Viral Potential":
+        "Score band":
         viral_potential,
 
         "Consistency":
         analysis["consistency"],
 
-        "Momentum":
+        "Newer vs older":
         analysis["momentum"],
 
         "Content Style":
